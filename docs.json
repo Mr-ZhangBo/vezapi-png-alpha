@@ -1,0 +1,4 @@
+{
+  "name": "PNG cutout checks",
+  "description": "Check alpha pixels and estimate the cost of usable product cutouts with Nano Banana 3."
+}
