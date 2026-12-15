@@ -1,0 +1,67 @@
+---
+title: "What does a usable Nano Banana cutout cost?"
+description: "Check transparent product PNGs locally and separate the cost per accepted asset from the cost per generation."
+---
+
+# What does a usable Nano Banana cutout cost?
+
+A blue enamel mug looks fine on a white product page. On a dark card, a white square appears around it. Before you spend credits generating another mug, check the downloaded PNG and the version your store actually serves. A thumbnail export can flatten a perfectly good original.
+
+## Check the two files locally
+
+Use the [example repository](https://github.com/Mr-ZhangBo/vezapi-png-alpha) with Node.js 24. In a fresh copy, install the image decoder, then run the tests and compare your two local files.
+
+```bash
+npm install --no-save --package-lock=false sharp@0.35.5
+node --test check.test.mjs
+node check.mjs original.png storefront.png
+```
+
+The checker reads each file locally. It counts fully clear, partially transparent and solid pixels after conversion to 8-bit alpha. The edge count includes every nonzero pixel on the outermost row or column, counting each corner once.
+
+Try this tiny test case mentally. The middle pixel is the mug. The other eight pixels are clear.
+
+```text
+  0    0    0
+  0  255    0
+  0    0    0
+```
+
+You get `clear=8`, `solid=1`, `partial=0` and `edge=0`. A single faint pixel with alpha 1 in the upper left changes the result from `candidate` to `review-border`.
+
+- **candidate** — Check the silhouette on dark and light backgrounds. Look through the handle for a filled hole or a pale fringe.
+- **opaque** — If only the storefront copy is opaque, export again with transparency preserved. You can reuse the original.
+- **empty** — Every pixel is clear. Check that you saved the correct result.
+- **review-border** — Inspect the outside edge for clipping. A soft shadow can also reach the border.
+- **review-translucent** — There is visible content but no fully solid pixel. That can be appropriate for glass.
+
+The process exits with 0 for all candidates, 1 if any file needs inspection and 2 for missing input or a read or format error. A candidate still needs a human decision.
+
+## Trace the original image
+
+Here is the JSON body for a square product shot using Nano Banana 3 on VezAPI. In the prompt, describe the subject and use the background field for transparency.
+
+```json
+{
+  "model": "nano-banana-3",
+  "input": {
+    "prompt": "One blue enamel mug with a cream rim, handle to the right, full silhouette with room around it",
+    "aspect_ratio": "1:1",
+    "resolution": "2K",
+    "background": "transparent",
+    "output_format": "png"
+  }
+}
+```
+
+In your integration, save `data.taskId` from the authenticated `POST /api/v1/jobs/createTask` response. Use it in `GET /api/v1/jobs/recordInfo?taskId=YOUR_TASK_ID`. Once `data.state` is `success`, parse `data.resultJson` as JSON and save the image at `resultUrls[0]`. For this square 2K example, check for 2048 by 2048 pixels. If a status check times out, look up the original task before deciding whether to generate again.
+
+## Count assets that passed review
+
+At [VezAPI’s Nano Banana rates by resolution](https://vezapi.com/models/nano-banana/#pricing) on December 15, 2026, a 2K Nano Banana 3 generation reserves 6 credits for one image. Eight such requests would reserve 48 credits in total. Use the settled amount from your account for the actual calculation.
+
+Suppose those eight tasks settle at 48 credits. Six mugs pass review. That works out to **8 credits per accepted cutout**. If two storefront exports lost their alpha and both originals pass after re-export, you now have eight usable images for the same 48 credits, or **6 credits each**.
+
+Divide settled credits by the number of approved assets. If none pass, report the spend and zero approvals separately. A store rejecting an image does not establish a refund.
+
+Written by Zhang Bo for VezAPI with AI assistance. The checker was tested on synthetic files. The request and cost figures illustrate a workflow without a live generation.
